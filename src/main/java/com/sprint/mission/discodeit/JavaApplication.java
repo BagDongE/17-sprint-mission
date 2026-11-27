@@ -1,23 +1,26 @@
 package com.sprint.mission.discodeit;
 
-import com.sprint.mission.discodeit.entity.Channel;
-import com.sprint.mission.discodeit.entity.ChannelType;
-import com.sprint.mission.discodeit.entity.Message;
-import com.sprint.mission.discodeit.entity.User;
-import com.sprint.mission.discodeit.service.ChannelService;
-import com.sprint.mission.discodeit.service.MessageService;
-import com.sprint.mission.discodeit.service.UserService;
-import com.sprint.mission.discodeit.service.jcf.JCFChannelService;
-import com.sprint.mission.discodeit.service.jcf.JCFMessageService;
-import com.sprint.mission.discodeit.service.jcf.JCFUserService;
+import com.sprint.mission.discodeit.entity.*;
+import com.sprint.mission.discodeit.service.*;
+import com.sprint.mission.discodeit.service.file.*;
 
-import java.util.UUID;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 public class JavaApplication {
+
+    private static final Path DATA_DIR = Paths.get("data");
+
     public static void main(String[] args) {
-        UserService userService = new JCFUserService();
-        ChannelService channelService = new JCFChannelService();
-        MessageService messageService = new JCFMessageService(userService, channelService);
+        resetDataDirectory(DATA_DIR);
+
+        UserService userService = new FileUserService();
+        ChannelService channelService = new FileChannelService();
+        MessageService messageService = new FileMessageService(userService, channelService);
 
         // === 1. User 테스트 ===
         User woody = userService.create("woody", "woody@codeit.com", "woody1234");
@@ -26,7 +29,7 @@ public class JavaApplication {
         System.out.println("단건 조회: " + userService.find(woody.getId()));
         System.out.println("다건 조회: " + userService.findAll().size() + "명");
 
-        userService.update(woody.getId(), "woody2", "woody@codeit.com", "newpass");
+        userService.update(woody.getId(), "woody2", "woody@codeit.com", "woody4567");
         System.out.println("수정 후: " + userService.find(woody.getId()));
 
         userService.delete(woody.getId());
@@ -56,15 +59,19 @@ public class JavaApplication {
         }
 
         // === 3. Message 테스트 ===
-        // 3-1. 존재하는 채널(secret)과 사용자(buzz)로 메시지 생성
         Message msg1 = messageService.create("안녕하세요!", secret.getId(), buzz.getId());
         messageService.create("반갑습니다!", secret.getId(), buzz.getId());
 
-        // 3-2. 존재하지 않는 사용자 ID(UUID.randomUUID())로 생성 시 예외 확인
         try {
-            messageService.create("없는 사용자 테스트", secret.getId(), UUID.randomUUID());
+            messageService.create("없는 사용자 테스트", secret.getId(), woody.getId());
         } catch (IllegalArgumentException e) {
             System.out.println("없는 사용자 예외 확인: " + e.getMessage());
+        }
+
+        try {
+            messageService.create("없는 채널 테스트", general.getId(), buzz.getId());
+        } catch (IllegalArgumentException e) {
+            System.out.println("없는 채널 예외 확인: " + e.getMessage());
         }
 
         System.out.println("메시지 단건 조회: " + messageService.find(msg1.getId()));
@@ -79,6 +86,24 @@ public class JavaApplication {
             messageService.find(msg1.getId());
         } catch (IllegalArgumentException e) {
             System.out.println("메시지 삭제 확인: " + e.getMessage());
+        }
+    }
+
+    private static void resetDataDirectory(Path dir) {
+        if (!Files.exists(dir)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder())
+                    .forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException e) {
+                            throw new IllegalStateException("테스트 디렉터리 정리 실패: " + path, e);
+                        }
+                    });
+        } catch (IOException e) {
+            throw new IllegalStateException("테스트 디렉터리 순회 실패: " + dir, e);
         }
     }
 }
