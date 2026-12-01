@@ -6,89 +6,67 @@ import com.sprint.mission.discodeit.repository.UserRepository;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 public class FileUserRepository implements UserRepository {
-    private static final String EXTENSION = ".ser";
-    private final Path directoryPath;
 
-    public FileUserRepository() {
-        this("data/users");
-    }
+    private final Path filePath = Path.of("file-data", "users.ser");
 
-    public FileUserRepository(String directory) {
-        this.directoryPath = Paths.get(directory);
-        initDirectory();
-    }
-
-    private void initDirectory() {
-        try {
-            Files.createDirectories(directoryPath);
-        } catch (IOException e) {
-            throw new RuntimeException("사용자 저장 디렉터리를 생성할 수 없습니다: " + directoryPath, e);
+    @SuppressWarnings("unchecked")
+    private Map<UUID, User> load() {
+        if (!Files.exists(filePath)) {
+            return new HashMap<>();
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(filePath.toFile()))) {
+            return (Map<UUID, User>) in.readObject();
+        } catch (IOException | ClassNotFoundException e) {
+            throw new RuntimeException("파일을 읽지 못했습니다: " + filePath, e);
         }
     }
 
-    private Path resolveFilePath(UUID id) {
-        return directoryPath.resolve(id.toString() + EXTENSION);
+    private void write(Map<UUID, User> data) {
+        try {
+            Files.createDirectories(filePath.getParent());
+            try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(filePath.toFile()))) {
+                out.writeObject(data);
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("파일에 쓰지 못했습니다: " + filePath, e);
+        }
     }
+
 
     @Override
     public User save(User user) {
-        Path filePath = resolveFilePath(user.getId());
-        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(filePath.toFile()))) {
-            oos.writeObject(user);
-            return user;
-        } catch (IOException e) {
-            throw new RuntimeException("사용자 저장 중 오류가 발생했습니다. id=" + user.getId(), e);
-        }
+        Map<UUID, User> data = load();
+        data.put(user.getId(), user);
+        write(data);
+        return user;
     }
+
 
     @Override
     public Optional<User> findById(UUID id) {
-        File file = resolveFilePath(id).toFile();
-        if (!file.exists()) {
-            return Optional.empty();
-        }
-        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(file))) {
-            User user = (User) ois.readObject();
-            return Optional.ofNullable(user);
-        } catch (IOException | ClassNotFoundException e) {
-            throw new RuntimeException("사용자 조회 중 오류가 발생했습니다. id=" + id, e);
-        }
+        return Optional.ofNullable(load().get(id));
     }
+
 
     @Override
     public List<User> findAll() {
-        List<User> users = new ArrayList<>();
-        File[] files = directoryPath.toFile().listFiles((dir, name) -> name.endsWith(EXTENSION));
-        if (files == null) {
-            return users;
-        }
-        for (File file : files) {
-            try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(file))) {
-                users.add((User) ois.readObject());
-            } catch (IOException | ClassNotFoundException e) {
-                throw new RuntimeException("전체 사용자 조회 중 오류가 발생했습니다. file=" + file.getName(), e);
-            }
-        }
-        return users;
+        return new ArrayList<>(load().values());
     }
+
 
     @Override
     public boolean existsById(UUID id) {
-        return resolveFilePath(id).toFile().exists();
+        return load().containsKey(id);
     }
+
 
     @Override
     public void deleteById(UUID id) {
-        File file = resolveFilePath(id).toFile();
-        if (file.exists() && !file.delete()) {
-            throw new RuntimeException("사용자 파일 삭제에 실패했습니다. id=" + id);
-        }
+        Map<UUID, User> data = load();
+        data.remove(id);
+        write(data);
     }
 }

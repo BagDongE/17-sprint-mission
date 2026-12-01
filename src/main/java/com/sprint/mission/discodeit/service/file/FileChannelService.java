@@ -4,113 +4,85 @@ import com.sprint.mission.discodeit.entity.Channel;
 import com.sprint.mission.discodeit.entity.ChannelType;
 import com.sprint.mission.discodeit.service.ChannelService;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.NoSuchElementException;
+import java.util.Map;
 import java.util.UUID;
 
 public class FileChannelService implements ChannelService {
 
-    private final Path directoryPath;
+    private final Path filePath = Path.of("file-data", "channels.ser");
 
-    public FileChannelService() {
-        this(Paths.get("data", "channels"));
-    }
 
-    public FileChannelService(Path directoryPath) {
-        this.directoryPath = directoryPath;
-        initDirectory();
-    }
-
-    private void initDirectory() {
-        try {
-            Files.createDirectories(directoryPath);
-        } catch (IOException e) {
-            throw new IllegalStateException("채널 저장 디렉터리를 생성할 수 없습니다: " + directoryPath, e);
+    @SuppressWarnings("unchecked")
+    private Map<UUID, Channel> load() {
+        if (!Files.exists(filePath)) {
+            return new HashMap<>();
         }
-    }
-
-    private Path resolveFilePath(UUID channelId) {
-        return directoryPath.resolve(channelId.toString() + ".ser");
-    }
-
-    private void saveToFile(Channel channel) {
-        Path filePath = resolveFilePath(channel.getId());
-        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(filePath.toFile()))) {
-            oos.writeObject(channel);
-        } catch (IOException e) {
-            throw new IllegalStateException("채널 파일 저장 중 오류가 발생했습니다: " + channel.getId(), e);
-        }
-    }
-
-    private Channel readFromFile(Path filePath) {
-        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(filePath.toFile()))) {
-            return (Channel) ois.readObject();
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(filePath.toFile()))) {
+            return (Map<UUID, Channel>) in.readObject();
         } catch (IOException | ClassNotFoundException e) {
-            throw new IllegalStateException("채널 파일 읽기 중 오류가 발생했습니다: " + filePath, e);
+            throw new RuntimeException("파일을 읽지 못했습니다: " + filePath, e);
+        }
+    }
+
+
+    private void save(Map<UUID, Channel> data) {
+        try {
+            Files.createDirectories(filePath.getParent());
+            try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(filePath.toFile()))) {
+                out.writeObject(data);
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("파일에 쓰지 못했습니다: " + filePath, e);
         }
     }
 
     @Override
     public Channel create(ChannelType type, String channelname, String description) {
+        Map<UUID, Channel> data = load();
         Channel channel = new Channel(type, channelname, description);
-        saveToFile(channel);
+        data.put(channel.getId(), channel);
+        save(data);
         return channel;
     }
 
     @Override
     public Channel find(UUID channelId) {
-        Path filePath = resolveFilePath(channelId);
-        if (!Files.exists(filePath)) {
-            return null;
+        Channel channel = load().get(channelId);
+        if (channel == null) {
+            throw new IllegalArgumentException("채널을 찾을 수 없습니다. id=" + channelId);
         }
-        return readFromFile(filePath);
+        return channel;
     }
 
     @Override
     public List<Channel> findAll() {
-        File dir = directoryPath.toFile();
-        File[] files = dir.listFiles((d, name) -> name.endsWith(".ser"));
-        List<Channel> channels = new ArrayList<>();
-        if (files == null) {
-            return channels;
-        }
-        for (File file : files) {
-            channels.add(readFromFile(file.toPath()));
-        }
-        return channels;
+        return new ArrayList<>(load().values());
     }
 
     @Override
     public Channel update(UUID channelId, String channelname, String description) {
-        Channel channel = find(channelId);
+        Map<UUID, Channel> data = load();
+        Channel channel = data.get(channelId);
         if (channel == null) {
-            throw new NoSuchElementException("채널을 찾을 수 없습니다: " + channelId);
+            throw new IllegalArgumentException("채널을 찾을 수 없습니다. id=" + channelId);
         }
         channel.update(channelname, description);
-        saveToFile(channel);
+        save(data);
         return channel;
     }
 
     @Override
     public void delete(UUID channelId) {
-        Path filePath = resolveFilePath(channelId);
-        if (!Files.exists(filePath)) {
-            throw new NoSuchElementException("채널을 찾을 수 없습니다: " + channelId);
+        Map<UUID, Channel> data = load();
+        if (data.remove(channelId) == null) {
+            throw new IllegalArgumentException("채널을 찾을 수 없습니다. id=" + channelId);
         }
-        try {
-            Files.delete(filePath);
-        } catch (IOException e) {
-            throw new IllegalStateException("채널 파일 삭제 중 오류가 발생했습니다: " + channelId, e);
-        }
+        save(data);
     }
 }

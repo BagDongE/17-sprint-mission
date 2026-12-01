@@ -1,94 +1,72 @@
 package com.sprint.mission.discodeit.repository.file;
 
 import com.sprint.mission.discodeit.entity.Channel;
+import com.sprint.mission.discodeit.entity.Message;
 import com.sprint.mission.discodeit.repository.ChannelRepository;
+
 
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 public class FileChannelRepository implements ChannelRepository {
-    private static final String EXTENSION = ".ser";
-    private final Path directoryPath;
 
-    public FileChannelRepository() {
-        this("data/channels");
-    }
+    private final Path filePath = Path.of("file-data", "channel.ser");
 
-    public FileChannelRepository(String directory) {
-        this.directoryPath = Paths.get(directory);
-        initDirectory();
-    }
-
-    private void initDirectory() {
-        try {
-            Files.createDirectories(directoryPath);
-        } catch (IOException e) {
-            throw new RuntimeException("채널 저장 디렉터리를 생성할 수 없습니다: " + directoryPath, e);
+    @SuppressWarnings("unchecked")
+    private Map<UUID, Channel> load() {
+        if (!Files.exists(filePath)) {
+            return new HashMap<>();
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(filePath.toFile()))) {
+            return (Map<UUID, Channel>) in.readObject();
+        } catch (IOException | ClassNotFoundException e) {
+            throw new RuntimeException("파일을 읽지 못했습니다: " + filePath, e);
         }
     }
 
-    private Path resolveFilePath(UUID id) {
-        return directoryPath.resolve(id.toString() + EXTENSION);
+    private void write(Map<UUID, Channel> data) {
+        try {
+            Files.createDirectories(filePath.getParent());
+            try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(filePath.toFile()))) {
+                out.writeObject(data);
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("파일에 쓰지 못했습니다: " + filePath, e);
+        }
     }
 
+    // 1. save: load() 후 put, write()
     @Override
     public Channel save(Channel channel) {
-        Path filePath = resolveFilePath(channel.getId());
-        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(filePath.toFile()))) {
-            oos.writeObject(channel);
-            return channel;
-        } catch (IOException e) {
-            throw new RuntimeException("채널 저장 중 오류가 발생했습니다. id=" + channel.getId(), e);
-        }
+        Map<UUID, Channel> data = load();
+        data.put(channel.getId(), channel);
+        write(data);
+        return channel;
     }
 
     @Override
     public Optional<Channel> findById(UUID id) {
-        File file = resolveFilePath(id).toFile();
-        if (!file.exists()) {
-            return Optional.empty();
-        }
-        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(file))) {
-            Channel channel = (Channel) ois.readObject();
-            return Optional.ofNullable(channel);
-        } catch (IOException | ClassNotFoundException e) {
-            throw new RuntimeException("채널 조회 중 오류가 발생했습니다. id=" + id, e);
-        }
+        return Optional.ofNullable(load().get(id));
     }
 
     @Override
     public List<Channel> findAll() {
-        List<Channel> channels = new ArrayList<>();
-        File[] files = directoryPath.toFile().listFiles((dir, name) -> name.endsWith(EXTENSION));
-        if (files == null) {
-            return channels;
-        }
-        for (File file : files) {
-            try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(file))) {
-                channels.add((Channel) ois.readObject());
-            } catch (IOException | ClassNotFoundException e) {
-                throw new RuntimeException("전체 채널 조회 중 오류가 발생했습니다. file=" + file.getName(), e);
-            }
-        }
-        return channels;
+        return new ArrayList<>(load().values());
     }
 
-    @Override
-    public void deleteById(UUID id) {
-        File file = resolveFilePath(id).toFile();
-        if (file.exists() && !file.delete()) {
-            throw new RuntimeException("채널 파일 삭제에 실패했습니다. id=" + id);
-        }
-    }
 
     @Override
     public boolean existsById(UUID id) {
-        return resolveFilePath(id).toFile().exists();
+        return load().containsKey(id);
+    }
+
+
+    @Override
+    public void deleteById(UUID id) {
+        Map<UUID, Channel> data = load();
+        data.remove(id);
+        write(data);
     }
 }

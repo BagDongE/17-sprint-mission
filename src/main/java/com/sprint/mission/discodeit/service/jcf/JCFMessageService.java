@@ -58,7 +58,7 @@ public class JCFMessageService implements MessageService {
     @Override
     public void delete(UUID messageId) {
         if (!data.containsKey(messageId)) {
-            throw new IllegalArgumentException("채널을 찾을 수 없습니다. id=" + messageId);
+            throw new IllegalArgumentException("메세지를 찾을 수 없습니다. id=" + messageId);
         }
         data.remove(messageId);
     }

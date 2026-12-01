@@ -1,109 +1,58 @@
 package com.sprint.mission.discodeit;
 
-import com.sprint.mission.discodeit.entity.*;
-import com.sprint.mission.discodeit.service.*;
-import com.sprint.mission.discodeit.service.file.*;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Comparator;
-import java.util.stream.Stream;
+import com.sprint.mission.discodeit.entity.Channel;
+import com.sprint.mission.discodeit.entity.ChannelType;
+import com.sprint.mission.discodeit.entity.Message;
+import com.sprint.mission.discodeit.entity.User;
+import com.sprint.mission.discodeit.repository.ChannelRepository;
+import com.sprint.mission.discodeit.repository.MessageRepository;
+import com.sprint.mission.discodeit.repository.UserRepository;
+import com.sprint.mission.discodeit.repository.file.FileChannelRepository;
+import com.sprint.mission.discodeit.repository.file.FileMessageRepository;
+import com.sprint.mission.discodeit.repository.file.FileUserRepository;
+import com.sprint.mission.discodeit.repository.jcf.JCFChannelRepository;
+import com.sprint.mission.discodeit.repository.jcf.JCFMessageRepository;
+import com.sprint.mission.discodeit.repository.jcf.JCFUserRepository;
+import com.sprint.mission.discodeit.service.ChannelService;
+import com.sprint.mission.discodeit.service.MessageService;
+import com.sprint.mission.discodeit.service.UserService;
+import com.sprint.mission.discodeit.service.basic.BasicChannelService;
+import com.sprint.mission.discodeit.service.basic.BasicMessageService;
+import com.sprint.mission.discodeit.service.basic.BasicUserService;
 
 public class JavaApplication {
-
-    private static final Path DATA_DIR = Paths.get("data");
-
-    public static void main(String[] args) {
-        resetDataDirectory(DATA_DIR);
-
-        UserService userService = new FileUserService();
-        ChannelService channelService = new FileChannelService();
-        MessageService messageService = new FileMessageService(userService, channelService);
-
-        // === 1. User 테스트 ===
-        User woody = userService.create("woody", "woody@codeit.com", "woody1234");
-        User buzz = userService.create("buzz", "buzz@codeit.com", "buzz1234");
-
-        System.out.println("단건 조회: " + userService.find(woody.getId()));
-        System.out.println("다건 조회: " + userService.findAll().size() + "명");
-
-        userService.update(woody.getId(), "woody2", "woody@codeit.com", "woody4567");
-        System.out.println("수정 후: " + userService.find(woody.getId()));
-
-        userService.delete(woody.getId());
-        System.out.println("삭제 후: " + userService.findAll().size() + "명");
-        try {
-            userService.find(woody.getId());
-        } catch (IllegalArgumentException e) {
-            System.out.println("삭제 확인: " + e.getMessage());
-        }
-
-        // === 2. Channel 테스트 ===
-        Channel general = channelService.create(ChannelType.PUBLIC, "수다쟁이", "자유 채널");
-        Channel secret = channelService.create(ChannelType.PRIVATE, "쉿비밀이야", "비밀 채널");
-
-        System.out.println("채널 단건 조회: " + channelService.find(general.getId()));
-        System.out.println("채널 다건 조회: " + channelService.findAll().size() + "개");
-
-        channelService.update(general.getId(), "야옹이방", "고양이 정보공유 채널");
-        System.out.println("채널 수정 후: " + channelService.find(general.getId()));
-
-        channelService.delete(general.getId());
-        System.out.println("채널 삭제 후: " + channelService.findAll().size() + "개");
-        try {
-            channelService.find(general.getId());
-        } catch (IllegalArgumentException e) {
-            System.out.println("채널 삭제 확인: " + e.getMessage());
-        }
-
-        // === 3. Message 테스트 ===
-        Message msg1 = messageService.create("안녕하세요!", secret.getId(), buzz.getId());
-        messageService.create("반갑습니다!", secret.getId(), buzz.getId());
-
-        try {
-            messageService.create("없는 사용자 테스트", secret.getId(), woody.getId());
-        } catch (IllegalArgumentException e) {
-            System.out.println("없는 사용자 예외 확인: " + e.getMessage());
-        }
-
-        try {
-            messageService.create("없는 채널 테스트", general.getId(), buzz.getId());
-        } catch (IllegalArgumentException e) {
-            System.out.println("없는 채널 예외 확인: " + e.getMessage());
-        }
-
-        System.out.println("메시지 단건 조회: " + messageService.find(msg1.getId()));
-        System.out.println("메시지 다건 조회: " + messageService.findAll().size() + "개");
-
-        messageService.update(msg1.getId(), "날씨가 좋네요");
-        System.out.println("메시지 수정 후: " + messageService.find(msg1.getId()));
-
-        messageService.delete(msg1.getId());
-        System.out.println("메시지 삭제 후: " + messageService.findAll().size() + "개");
-        try {
-            messageService.find(msg1.getId());
-        } catch (IllegalArgumentException e) {
-            System.out.println("메시지 삭제 확인: " + e.getMessage());
-        }
+    static User setupUser(UserService userService) {
+        User user = userService.create("woody", "woody@codeit.com", "woody1234");
+        return user;
     }
 
-    private static void resetDataDirectory(Path dir) {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (Stream<Path> walk = Files.walk(dir)) {
-            walk.sorted(Comparator.reverseOrder())
-                    .forEach(path -> {
-                        try {
-                            Files.deleteIfExists(path);
-                        } catch (IOException e) {
-                            throw new IllegalStateException("테스트 디렉터리 정리 실패: " + path, e);
-                        }
-                    });
-        } catch (IOException e) {
-            throw new IllegalStateException("테스트 디렉터리 순회 실패: " + dir, e);
-        }
+    static Channel setupChannel(ChannelService channelService) {
+        Channel channel = channelService.create(ChannelType.PUBLIC, "공지", "공지 채널입니다.");
+        return channel;
+    }
+
+    static void messageCreateTest(MessageService messageService, Channel channel, User author) {
+        Message message = messageService.create("안녕하세요.", channel.getId(), author.getId());
+        System.out.println("메시지 생성: " + message.getId());
+    }
+
+    public static void main(String[] args) {
+        // 서비스 초기화
+        // TODO Basic*Service 구현체를 초기화하세요.
+        // 서비스 초기화
+// 메모리로 테스트: JCF*Repository / 파일로 테스트: 아래 세 줄의 JCF를 File로 바꿉니다.
+        UserRepository userRepository = new FileUserRepository();
+        ChannelRepository channelRepository = new FileChannelRepository();
+        MessageRepository messageRepository = new FileMessageRepository();
+
+        UserService userService = new BasicUserService(userRepository);
+        ChannelService channelService = new BasicChannelService(channelRepository);
+        MessageService messageService = new BasicMessageService(messageRepository, userRepository, channelRepository);
+
+        // 셋업
+        User user = setupUser(userService);
+        Channel channel = setupChannel(channelService);
+        // 테스트
+        messageCreateTest(messageService, channel, user);
     }
 }
