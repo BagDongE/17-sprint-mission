@@ -1,7 +1,7 @@
 package com.sprint.mission.discodeit.service.basic;
 
-import com.sprint.mission.discodeit.dto.ReadStatusCreateRequest;
-import com.sprint.mission.discodeit.dto.ReadStatusUpdateRequest;
+import com.sprint.mission.discodeit.dto.request.ReadStatusCreateRequest;
+import com.sprint.mission.discodeit.dto.request.ReadStatusUpdateRequest;
 import com.sprint.mission.discodeit.entity.ReadStatus;
 import com.sprint.mission.discodeit.repository.ChannelRepository;
 import com.sprint.mission.discodeit.repository.ReadStatusRepository;
@@ -10,65 +10,65 @@ import com.sprint.mission.discodeit.service.ReadStatusService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
-@Service
 @RequiredArgsConstructor
+@Service
 public class BasicReadStatusService implements ReadStatusService {
-
     private final ReadStatusRepository readStatusRepository;
     private final UserRepository userRepository;
     private final ChannelRepository channelRepository;
 
     @Override
     public ReadStatus create(ReadStatusCreateRequest request) {
-        if (!userRepository.existsById(request.userId())) {
-            throw new NoSuchElementException("사용자를 찾을 수 없습니다. id=" + request.userId());
+        UUID userId = request.userId();
+        UUID channelId = request.channelId();
+
+        if (!userRepository.existsById(userId)) {
+            throw new NoSuchElementException("User with id " + userId + " does not exist");
         }
-        if (!channelRepository.existsById(request.channelId())) {
-            throw new NoSuchElementException("채널을 찾을 수 없습니다. id=" + request.channelId());
+        if (!channelRepository.existsById(channelId)) {
+            throw new NoSuchElementException("Channel with id " + channelId + " does not exist");
+        }
+        if (readStatusRepository.findAllByUserId(userId).stream()
+                .anyMatch(readStatus -> readStatus.getChannelId().equals(channelId))) {
+            throw new IllegalArgumentException("ReadStatus with userId " + userId + " and channelId " + channelId + " already exists");
         }
 
-        boolean duplicated = readStatusRepository.findAllByUserId(request.userId()).stream()
-                .anyMatch(status -> status.getChannelId().equals(request.channelId()));
-        if (duplicated) {
-            throw new IllegalArgumentException(
-                    "이미 해당 채널의 ReadStatus가 존재합니다. userId=" + request.userId() + ", channelId=" + request.channelId()
-            );
-        }
-
-        return readStatusRepository.save(
-                new ReadStatus(request.userId(), request.channelId(), request.lastReadAt())
-        );
+        Instant lastReadAt = request.lastReadAt();
+        ReadStatus readStatus = new ReadStatus(userId, channelId, lastReadAt);
+        return readStatusRepository.save(readStatus);
     }
 
     @Override
     public ReadStatus find(UUID readStatusId) {
-        return findReadStatus(readStatusId);
+        return readStatusRepository.findById(readStatusId)
+                .orElseThrow(() -> new NoSuchElementException("ReadStatus with id " + readStatusId + " not found"));
     }
 
     @Override
     public List<ReadStatus> findAllByUserId(UUID userId) {
-        return readStatusRepository.findAllByUserId(userId);
+        return readStatusRepository.findAllByUserId(userId).stream()
+                .toList();
     }
 
     @Override
     public ReadStatus update(UUID readStatusId, ReadStatusUpdateRequest request) {
-        ReadStatus status = findReadStatus(readStatusId);
-        status.update(request.lastReadAt());
-        return readStatusRepository.save(status);
+        Instant newLastReadAt = request.newLastReadAt();
+        ReadStatus readStatus = readStatusRepository.findById(readStatusId)
+                .orElseThrow(() -> new NoSuchElementException("ReadStatus with id " + readStatusId + " not found"));
+        readStatus.update(newLastReadAt);
+        return readStatusRepository.save(readStatus);
     }
 
     @Override
     public void delete(UUID readStatusId) {
-        findReadStatus(readStatusId);
+        if (!readStatusRepository.existsById(readStatusId)) {
+            throw new NoSuchElementException("ReadStatus with id " + readStatusId + " not found");
+        }
         readStatusRepository.deleteById(readStatusId);
-    }
-
-    private ReadStatus findReadStatus(UUID readStatusId) {
-        return readStatusRepository.findById(readStatusId)
-                .orElseThrow(() -> new NoSuchElementException("읽음 상태를 찾을 수 없습니다. id=" + readStatusId));
     }
 }

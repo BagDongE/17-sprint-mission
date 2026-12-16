@@ -29,14 +29,13 @@ public class MessageController {
 
     private final MessageService messageService;
 
-    // POST /api/message/create
+
     @RequestMapping(path = "/create", method = RequestMethod.POST, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Message> create(
             @RequestPart("messageCreateRequest") MessageCreateRequest messageCreateRequest,
-            // 이름이 attachments인 파일 조각을 모두 모아 List로 받습니다. 하나도 없으면 null입니다.
             @RequestPart(value = "attachments", required = false) List<MultipartFile> attachments
     ) {
-        // 파일을 Service가 받는 DTO로 바꿉니다. 첨부파일이 없으면 빈 리스트가 되게 합니다.
+
         List<BinaryContentCreateRequest> attachmentRequests = BinaryContentRequestConverter.toRequests(attachments);
         Message createdMessage = messageService.create(messageCreateRequest, attachmentRequests);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdMessage);

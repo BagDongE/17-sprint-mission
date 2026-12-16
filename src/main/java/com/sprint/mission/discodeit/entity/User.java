@@ -9,45 +9,46 @@ import java.util.UUID;
 @Getter
 public class User implements Serializable {
     private static final long serialVersionUID = 1L;
-    private final UUID id;
-    private final Instant createdAt;
+
+    private UUID id;
+    private Instant createdAt;
     private Instant updatedAt;
+    //
     private String username;
     private String email;
     private String password;
-    private UUID profileId;
+    private UUID profileId;     // BinaryContent
 
     public User(String username, String email, String password, UUID profileId) {
         this.id = UUID.randomUUID();
         this.createdAt = Instant.now();
-        this.updatedAt = this.createdAt;
+        //
         this.username = username;
         this.email = email;
         this.password = password;
         this.profileId = profileId;
     }
 
-    public void update(String username, String email, String password, UUID profileId) {
-        boolean isUpdated = false;
+    public void update(String newUsername, String newEmail, String newPassword, UUID newProfileId) {
+        boolean anyValueUpdated = false;
+        if (newUsername != null && !newUsername.equals(this.username)) {
+            this.username = newUsername;
+            anyValueUpdated = true;
+        }
+        if (newEmail != null && !newEmail.equals(this.email)) {
+            this.email = newEmail;
+            anyValueUpdated = true;
+        }
+        if (newPassword != null && !newPassword.equals(this.password)) {
+            this.password = newPassword;
+            anyValueUpdated = true;
+        }
+        if (newProfileId != null && !newProfileId.equals(this.profileId)) {
+            this.profileId = newProfileId;
+            anyValueUpdated = true;
+        }
 
-        if (username != null && !username.isBlank() && !username.equals(this.username)) {
-            this.username = username;
-            isUpdated = true;
-        }
-        if (email != null && !email.isBlank() && !email.equals(this.email)) {
-            this.email = email;
-            isUpdated = true;
-        }
-        if (password != null && !password.isBlank() && !password.equals(this.password)) {
-            this.password = password;
-            isUpdated = true;
-        }
-        if (profileId != null && !profileId.equals(this.profileId)) {
-            this.profileId = profileId;
-            isUpdated = true;
-        }
-
-        if (isUpdated) {
+        if (anyValueUpdated) {
             this.updatedAt = Instant.now();
         }
     }

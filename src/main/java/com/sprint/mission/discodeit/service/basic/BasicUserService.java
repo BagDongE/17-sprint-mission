@@ -1,9 +1,9 @@
 package com.sprint.mission.discodeit.service.basic;
 
-import com.sprint.mission.discodeit.dto.BinaryContentCreateRequest;
-import com.sprint.mission.discodeit.dto.UserCreateRequest;
-import com.sprint.mission.discodeit.dto.UserDto;
-import com.sprint.mission.discodeit.dto.UserUpdateRequest;
+import com.sprint.mission.discodeit.dto.data.UserDto;
+import com.sprint.mission.discodeit.dto.request.BinaryContentCreateRequest;
+import com.sprint.mission.discodeit.dto.request.UserCreateRequest;
+import com.sprint.mission.discodeit.dto.request.UserUpdateRequest;
 import com.sprint.mission.discodeit.entity.BinaryContent;
 import com.sprint.mission.discodeit.entity.User;
 import com.sprint.mission.discodeit.entity.UserStatus;
@@ -20,109 +20,120 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
-@Service
 @RequiredArgsConstructor
+@Service
 public class BasicUserService implements UserService {
-    // 다른 Service 대신 필요한 Repository를 받습니다.
     private final UserRepository userRepository;
-    private final UserStatusRepository userStatusRepository;
+    //
     private final BinaryContentRepository binaryContentRepository;
+    private final UserStatusRepository userStatusRepository;
 
     @Override
-    public UserDto create(UserCreateRequest request, Optional<BinaryContentCreateRequest> profile) {
-        // 1. 중복 확인을 저장보다 먼저 합니다.
-        if (userRepository.existsByUsername(request.username())) {
-            throw new IllegalArgumentException("이미 있는 username입니다: " + request.username());
+    public User create(UserCreateRequest userCreateRequest, Optional<BinaryContentCreateRequest> optionalProfileCreateRequest) {
+        String username = userCreateRequest.username();
+        String email = userCreateRequest.email();
+
+        if (userRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("User with email " + email + " already exists");
         }
-        if (userRepository.existsByEmail(request.email())) {
-            throw new IllegalArgumentException("이미 있는 email입니다: " + request.email());
+        if (userRepository.existsByUsername(username)) {
+            throw new IllegalArgumentException("User with username " + username + " already exists");
         }
-        // 2. 프로필 이미지가 있으면 BinaryContent로 저장하고 id를 받습니다.
-        UUID profileId = null;
-        if (profile.isPresent()) {
-            BinaryContentCreateRequest p = profile.get();
-            profileId = binaryContentRepository.save(new BinaryContent(p.fileName(), p.contentType(), p.bytes())).getId();
-        }
-        // 3. User 저장
-        User user = userRepository.save(new User(request.username(), request.email(), request.password(), profileId));
-        // 4. 방금 가입했으니 마지막 접속 시간은 지금
-        userStatusRepository.save(new UserStatus(user.getId(), Instant.now()));
-        return toDto(user);
+
+        UUID nullableProfileId = optionalProfileCreateRequest
+                .map(profileRequest -> {
+                    String fileName = profileRequest.fileName();
+                    String contentType = profileRequest.contentType();
+                    byte[] bytes = profileRequest.bytes();
+                    BinaryContent binaryContent = new BinaryContent(fileName, (long)bytes.length, contentType, bytes);
+                    return binaryContentRepository.save(binaryContent).getId();
+                })
+                .orElse(null);
+        String password = userCreateRequest.password();
+
+        User user = new User(username, email, password, nullableProfileId);
+        User createdUser = userRepository.save(user);
+
+        Instant now = Instant.now();
+        UserStatus userStatus = new UserStatus(createdUser.getId(), now);
+        userStatusRepository.save(userStatus);
+
+        return createdUser;
     }
 
     @Override
     public UserDto find(UUID userId) {
-        return toDto(findUser(userId));
+        return userRepository.findById(userId)
+                .map(this::toDto)
+                .orElseThrow(() -> new NoSuchElementException("User with id " + userId + " not found"));
     }
 
     @Override
     public List<UserDto> findAll() {
-        return userRepository.findAll().stream().map(this::toDto).toList();
+        return userRepository.findAll()
+                .stream()
+                .map(this::toDto)
+                .toList();
     }
 
     @Override
-    public UserDto update(UUID userId, UserUpdateRequest request, Optional<BinaryContentCreateRequest> profile) {
-        // 1. 사용자를 찾습니다.
-        User user = findUser(userId);
+    public User update(UUID userId, UserUpdateRequest userUpdateRequest, Optional<BinaryContentCreateRequest> optionalProfileCreateRequest) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NoSuchElementException("User with id " + userId + " not found"));
 
-        // 2. 바꿀 username, email이 다른 사용자와 겹치는지 확인 (요청 값이 지금 값과 같으면 건너뜀)
-        if (request.username() != null && !request.username().equals(user.getUsername())) {
-            if (userRepository.existsByUsername(request.username())) {
-                throw new IllegalArgumentException("이미 있는 username입니다: " + request.username());
-            }
+        String newUsername = userUpdateRequest.newUsername();
+        String newEmail = userUpdateRequest.newEmail();
+        if (userRepository.existsByEmail(newEmail)) {
+            throw new IllegalArgumentException("User with email " + newEmail + " already exists");
         }
-        if (request.email() != null && !request.email().equals(user.getEmail())) {
-            if (userRepository.existsByEmail(request.email())) {
-                throw new IllegalArgumentException("이미 있는 email입니다: " + request.email());
-            }
+        if (userRepository.existsByUsername(newUsername)) {
+            throw new IllegalArgumentException("User with username " + newUsername + " already exists");
         }
 
-        // 3. 새 프로필 이미지가 있으면 새 BinaryContent를 저장하고 예전 프로필은 지웁니다.
-        UUID profileId = user.getProfileId();
-        if (profile.isPresent()) {
-            BinaryContentCreateRequest p = profile.get();
-            UUID savedProfileId = binaryContentRepository
-                    .save(new BinaryContent(p.fileName(), p.contentType(), p.bytes()))
-                    .getId();
+        UUID nullableProfileId = optionalProfileCreateRequest
+                .map(profileRequest -> {
+                    Optional.ofNullable(user.getProfileId())
+                                    .ifPresent(binaryContentRepository::deleteById);
 
-            if (profileId != null) {
-                binaryContentRepository.deleteById(profileId);
-            }
-            profileId = savedProfileId;
-        }
+                    String fileName = profileRequest.fileName();
+                    String contentType = profileRequest.contentType();
+                    byte[] bytes = profileRequest.bytes();
+                    BinaryContent binaryContent = new BinaryContent(fileName, (long) bytes.length, contentType, bytes);
+                    return binaryContentRepository.save(binaryContent).getId();
+                })
+                .orElse(null);
 
-        // 4. User의 값을 바꾸고 다시 저장합니다.
-        user.update(request.username(), request.email(), request.password(), profileId);
-        User updatedUser = userRepository.save(user);
+        String newPassword = userUpdateRequest.newPassword();
+        user.update(newUsername, newEmail, newPassword, nullableProfileId);
 
-        return toDto(updatedUser);
+        return userRepository.save(user);
     }
 
     @Override
     public void delete(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NoSuchElementException("User with id " + userId + " not found"));
 
-        User user = findUser(userId);
-
-        if (user.getProfileId() != null) {
-            binaryContentRepository.deleteById(user.getProfileId());
-        }
-
+        Optional.ofNullable(user.getProfileId())
+                        .ifPresent(binaryContentRepository::deleteById);
         userStatusRepository.deleteByUserId(userId);
 
         userRepository.deleteById(userId);
     }
 
-    private User findUser(UUID userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다. id=" + userId));
-    }
-
-    // User를 응답 DTO로 바꿉니다. find와 findAll이 같이 써서 결과가 어긋나지 않습니다.
     private UserDto toDto(User user) {
-        boolean online = userStatusRepository.findByUserId(user.getId())
+        Boolean online = userStatusRepository.findByUserId(user.getId())
                 .map(UserStatus::isOnline)
-                .orElse(false);
-        return new UserDto(user.getId(), user.getCreatedAt(), user.getUpdatedAt(),
-                user.getUsername(), user.getEmail(), user.getProfileId(), online);
+                .orElse(null);
+
+        return new UserDto(
+                user.getId(),
+                user.getCreatedAt(),
+                user.getUpdatedAt(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getProfileId(),
+                online
+        );
     }
 }

@@ -9,15 +9,9 @@ import java.util.UUID;
 public interface ReadStatusRepository {
     ReadStatus save(ReadStatus readStatus);
     Optional<ReadStatus> findById(UUID id);
-    List<ReadStatus> findAll();
+    List<ReadStatus> findAllByUserId(UUID userId);
+    List<ReadStatus> findAllByChannelId(UUID channelId);
     boolean existsById(UUID id);
     void deleteById(UUID id);
-
-    List<ReadStatus> findAllByUserId(UUID userId);
-
-    default List<ReadStatus> findAllByChannelId(UUID channelId) {
-        return findAll().stream()
-                .filter(status -> channelId != null && channelId.equals(status.getChannelId()))
-                .toList();
-    }
+    void deleteAllByChannelId(UUID channelId);
 }
